@@ -5,6 +5,8 @@ A pocket gate opener built on the **M5StickC Plus2**. It replaces the bunch of
 the **M5 RF433T** transmitter unit and learns them from the original remotes
 with the **M5 RF433R** receiver unit.
 
+![The remote (StickC Plus2 with the RF433T underneath) and the RF433R receiver](docs/images/overview.jpg)
+
 It is made to be used while driving: the gate you used last is already
 selected when you turn it on, every action has its own sound so you never need
 to look at the screen, and it switches itself off 10 seconds after the last
@@ -36,16 +38,45 @@ codes** only: most recent remotes use rolling codes, which cannot be copied
 (see [Supported codes](#supported-codes)). Short-range transmitters on
 433.92 MHz are regulated: keep to your country's rules.
 
-## Hardware
+## Bill of materials
 
-| Part | Connection |
-|---|---|
-| M5StickC Plus2 | USB-C for flashing and charging |
-| M5 RF433T (SYN115) | Grove port; data on **G32** (yellow wire) |
-| M5 RF433R (only to learn codes) | Grove port instead of the RF433T; data on **G33** (white wire) |
+### Hardware
+
+All parts are from the [M5Stack store](https://shop.m5stack.com).
+
+| Qty | Part | SKU | Size, weight | Role and wiring |
+|---|---|---|---|---|
+| 1 | [M5StickC PLUS2](https://shop.m5stack.com/products/m5stickc-plus2-esp32-mini-iot-development-kit) | K016-P2 | 48 × 24 × 13.5 mm, 16.7 g | The remote; USB-C for flashing and charging |
+| 1 | [RF Unit 433MHz Transmitter (SYN115)](https://shop.m5stack.com/products/rf-unit-433mhz-transmitter-syn115) | U114 | 48 × 24 × 8 mm, 6.6 g | Sends the codes; Grove port, data on **G32** (yellow wire) |
+| 1 | [RF Unit 433MHz Receiver (SYN531R)](https://shop.m5stack.com/products/rf-unit-433mhz-receiver-syn513r) | U113 | 48 × 24 × 8 mm, 6.9 g | Only to learn codes; Grove port instead of the RF433T, data on **G33** (white wire) |
+| 1 | [SandwichC Brick](https://shop.m5stack.com/products/sandwichc-brick) | A123 | 2.6 g | Holds the unit under the Plus2 with screws, no glue or tape; its 5 cm Grove cable connects the two |
+
+Assembled with the RF433T it is 48 × 24 × about 26 mm and weighs about 26 g.
+The M5Stack store lists the M5StickC PLUS2 as end of life; its successor, the
+M5StickS3, is not supported by this firmware.
+
+<p align="center">
+  <img src="docs/images/front.jpg" alt="Front: the gate list with the last used gate selected" width="32%">
+  <img src="docs/images/back.jpg" alt="Back: the RF433T unit" width="32%">
+</p>
+<p align="center">
+  <img src="docs/images/side.jpg" alt="Side: StickC Plus2, SandwichC Brick, RF433T" width="66%">
+</p>
+<p align="center"><em>Front (gate names after the first one blurred), back with the RF433T, side with the SandwichC Brick in the middle.</em></p>
 
 If nothing is transmitted, check the wiring and try `PIN_RF_TX = 33` in
 `src/config.h`.
+
+### Software
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) | 3.3.3 | LGPL-2.1 | Wi-Fi access point, web server, captive DNS, LittleFS, NVS preferences, GPIO interrupt |
+| [M5Unified](https://github.com/m5stack/M5Unified) | 0.2.11 | MIT | Buttons, power-off, battery |
+| [M5GFX](https://github.com/m5stack/M5GFX) | 0.2.17 | MIT | Display and QR code |
+
+No other libraries: the `.sub` parser and writer, protocol encoders and
+decoder, learning logic and web page are part of this repository.
 
 ## Build and flash
 
@@ -199,6 +230,7 @@ src/learn/              frame decoder, press listener, RAW cleaner, two-press se
 src/audio/              cue table and tone duty (pure C++, host-tested)
 src/input/              press tracker and menu model (pure C++, host-tested)
 tests/                  host tests and .sub fixtures (made-up codes)
+docs/images/            photos for this README
 docs/superpowers/       design specs and implementation plans
 ```
 
