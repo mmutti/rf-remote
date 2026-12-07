@@ -1,0 +1,112 @@
+# RF Remote
+
+Pocket gate opener for the **M5StickC Plus2** with the **M5 RF433T** unit (SYN115,
+433.92 MHz OOK transmitter). Turn it on, pick the gate, press the front button.
+The device powers itself off 10 seconds after the last button press.
+
+Gate codes are Flipper/Bruce `.sub` files, uploaded from a phone over a Wi-Fi
+access point the device opens on demand.
+
+## Hardware
+
+| Part | Connection |
+|---|---|
+| M5StickC Plus2 | USB-C for flashing and charging |
+| M5 RF433T (SYN115) | Grove port; data on **G32** (yellow wire) |
+
+If nothing is transmitted, check the wiring and try `PIN_RF_TX = 33` in
+`src/config.h`.
+
+## Build and flash
+
+Requirements: `arduino-cli` with core `esp32:esp32` 3.3.x, libraries M5Unified and
+M5GFX.
+
+```bash
+make test      # host unit tests (parser, encoders, buttons, menu) with g++
+make compile   # firmware build for esp32:esp32:m5stack_stickc_plus2
+make upload    # build and flash (PORT=/dev/ttyACM0 by default)
+make monitor   # serial log at 115200 baud
+```
+
+## Usage
+
+The screen is portrait. The power button is on the left side, button B on the
+right side, button A on the front below the screen.
+
+| Button | Gate list | Wi-Fi setup |
+|---|---|---|
+| Power (left) | Power on / move up | — |
+| B (right) | Move down; **hold 2 s**: Wi-Fi setup | **Hold 2 s**: back to the list |
+| A (front) | Send the selected gate; keeps sending while held (max 30 s) | — |
+
+- At power-on the last gate you sent is already selected.
+- The bar at the bottom counts down to power-off; every button press restarts it.
+- On battery, power-off cuts power completely. On USB the device deep-sleeps
+  instead; in both cases the power button turns it back on.
+- While sending, the red LED is lit.
+
+## Adding gate codes (Wi-Fi setup)
+
+1. Hold **B** for 2 seconds. The screen shows a QR code, the network name
+   (`RF-Remote-XXXX`), the password and the address `192.168.4.1`.
+2. Scan the QR code with the phone camera to join the network. The page usually
+   opens by itself; otherwise open `http://192.168.4.1` in the browser (the QR
+   code switches to that address once the phone is connected).
+3. Upload one or more `.sub` files. Each file is checked before it is stored;
+   unsupported files are rejected with the reason. Uploading the same name again
+   replaces the file.
+4. Use **Send** on the page to test a code, **Delete** to remove it.
+5. Hold **B** for 2 seconds to return to the gate list. Wi-Fi setup also closes
+   by itself after 10 minutes without page activity.
+
+The gate name on the device is the file name without `.sub`. Names are sorted
+alphabetically: prefix them to choose the order (`1 Garage.sub`, `2 Main gate.sub`).
+Names are limited to 31 characters including `.sub`; files to 200 KB.
+
+The Wi-Fi password is generated once per device and kept across power cycles.
+
+## Supported codes
+
+Flipper SubGhz `.sub` files (Key and RAW), the format Flipper Zero and Bruce save.
+
+| `Protocol:` | Notes |
+|---|---|
+| `RAW` | Recorded timings, sent as captured; silences over 0.1 s are shortened. Bruce recordings (`Preset: 0`) are accepted |
+| `BinRAW` | Sent once, bit timing from `TE` |
+| `Princeton` | rc-switch protocol 1 timings with the file's `TE` (350 µs if missing), 10 repeats |
+| `RcSwitch` | rc-switch protocol from `Preset` (1–12), pulse from `TE`, 10 repeats |
+| `CAME` | 12/24-bit fixed code, 10 repeats |
+| `Nice FLO` | 12/24-bit fixed code, 10 repeats |
+
+Rejected, with the message shown on the device and on the page:
+
+- `Unsupported frequency 868.35 MHz`: the SYN115 transmits only on 433.92 MHz
+  (433.05–434.79 MHz files are accepted).
+- `FSK not supported`: the module is AM/OOK only.
+- `Unsupported protocol <name>`: anything not in the table above.
+- `Unsupported preset <name>`, `Missing ...`, `Malformed ...`, `No signal data`:
+  incomplete or damaged file.
+- `Signal too long`: a single send would last more than 30 s.
+
+**Rolling codes do not work.** Remotes such as CAME Atomo, Nice FloR-S, FAAC SLH
+and BFT Mitto change their code at every press. Replaying a recorded press does not
+open the gate and can desynchronise the original remote.
+
+## Project layout
+
+```
+rf-remote.ino           setup/loop, gate list and Wi-Fi setup modes
+src/config.h            pins, timeouts, limits
+src/codes.*             code files on LittleFS (/codes), last sent gate in NVS
+src/portal.*            soft AP, captive DNS, web server, file API
+src/web_page.h          the web page
+src/radio.*             bit-banged OOK transmitter on the data pin
+src/sender.*            file -> validated, encoded duration list
+src/ui.*                screens
+src/power.*             power-off and battery
+src/signal/             .sub parser and protocol encoders (pure C++, host-tested)
+src/input/              press tracker and menu model (pure C++, host-tested)
+tests/                  host tests and .sub fixtures
+docs/superpowers/       design spec and implementation plan
+```
