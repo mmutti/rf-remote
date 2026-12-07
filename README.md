@@ -226,3 +226,7 @@ Claude Code are in `docs/superpowers/`.
   (numeric presets, long gaps) are read as they are.
 - [rc-switch](https://github.com/sui77/rc-switch): protocol timing table.
 - Flipper Zero: the `.sub` file format.
+
+## License
+
+[GNU General Public License v3.0](LICENSE).
