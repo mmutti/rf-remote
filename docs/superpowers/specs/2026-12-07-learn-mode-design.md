@@ -17,9 +17,15 @@ the Grove port, powers on: the device notices the receiver and enters
   ~9 000 edges/s (pulses ~110 µs). G32 stays quiet.
 - With the RF433T (or nothing) connected, G32 and G33 show **0 edges** and
   follow the internal pull resistor.
-- Assumption to confirm with the first real captures (serial log below): noise
-  never produces LOW periods of several ms; real transmissions do (sync/pilot
-  gaps ≥ ~6 ms), because the receiver AGC locks onto the carrier.
+- Noise does produce LOWs of 4–6 ms: up to ~6 noise "segments" per second on
+  USB power, more on battery. Noise contains 5–50 µs pulses; frames after the
+  receiver locks do not. Counting noise segments as activity kept presses open
+  for ever on battery (nothing learned) until they were excluded.
+- Matteo's first gate remote (CAME 12 bit) arrives with long highs of ~500 µs
+  instead of 640 and a gap of 36 × 357 µs while its pulses average ~313 µs:
+  the pulse cannot be taken from the gap alone. Later in a long press the
+  distortion grows (long highs ~430 µs, short lows ~430 µs): zero pairs become
+  nearly symmetric, so nominal ratios cannot classify the bits either.
 
 ## Goals
 
@@ -34,8 +40,9 @@ the Grove port, powers on: the device notices the receiver and enters
 
 ## Non-goals
 
-- Cloning rolling codes (detected and refused when decodable; RAW captures of
-  rolling remotes cannot be detected and are saved with a warning in the README).
+- Cloning rolling codes: two presses that differ are refused (`CODES DIFFER`),
+  decoded or RAW. A rolling remote whose two presses happen to look alike is not
+  caught: the README says to try every learned code at its gate.
 - Frequencies other than 433.92 MHz (receiver is fixed).
 - Transmitting in learn mode (no transmitter attached).
 - Both modules attached at once (possible with a Grove splitter; not designed for).
@@ -81,24 +88,31 @@ them to the learner. Overflow drops the buffer and resets the current segment.
 - A **gap** is a LOW duration ≥ 4 000 µs (rc-switch uses 4 300; data lows of
   rc-switch protocols 8/9 reach 3 200 µs). rc-switch protocol 4, whose sync gap
   is 2 280 µs, cannot be learned (rc-switch has the same limit). A **segment** is the durations between
-  two gaps, plus the closing gap. Segments shorter than 8 durations are noise.
+  two gaps, plus the closing gap. Segments shorter than 8 durations, or with
+  any pulse under 80 µs, are noise: they neither start nor prolong a press.
 - Segment shapes (n = 2N+1 durations before the gap):
   - **P** (non-inverted rc-switch): (+a1,−b1)…(+aN,−bN), +syncHigh, gap = −syncLow.
   - **Q** (CAME, Nice FLO, inverted rc-switch): +head, (−b1,+a1)…(−bN,+aN), gap.
   The first segment of a press usually starts with noise and fails to decode;
   remotes repeat frames, so later segments decode.
-- TE of a decoded frame = Σ|durations| / Σ unit factors over the whole frame
-  (gap excluded), averaged over the frames of the press; equality of frames
-  ignores TE.
+- TE of a decoded frame = its pulse, averaged over the frames of the press;
+  equality of frames ignores TE.
 - Decoders, tried in order, each returning protocol, bits, key and TE:
-  1. **rc-switch** protocols 1–12 (rc-switch receive semantics): pulse = gap /
-     the gap's sync factor, each pair matched to zero/one within 60 % of the
-     pulse; 8–64 bits. Stricter than rc-switch, which takes the first match
+  1. **rc-switch** protocols 1–12: on each level where zero and one differ,
+     the frame's durations are split into short and long at the midpoint of
+     their range (when long ≥ 1.25 × short); split levels must agree, and when
+     none splits (all bits equal) the pair ratio decides. Pulse = Σ|durations| /
+     Σ unit factors of the frame (gap excluded). Each group (bit value × level)
+     stays within ±35 % of its mean, and its mean within ±50 % of its nominal
+     length; the sync's short part within 60 % of the pulse; the gap within
+     ±25 % of its sync factor × pulse (Matteo's CAME is 14 % long; at ±40 % a
+     KeeLoq preamble closed by its 10 TE header passed as rc-switch protocol 6,
+     identical at every press, so rolling remotes showed CAPTURED); 8–64 bits. Stricter than rc-switch, which takes the first match
      (a protocol-7 remote decodes as protocol 1, protocol 5 as protocol 2, and
      replays with different timings): the sync's short part (trailing high, or
      the head of inverted protocols) must match too, and among the matching
-     protocols the one with the lowest Σ|measured − expected| / pulse wins
-     (ties: lowest number).
+     protocols the one with the lowest Σ|measured − expected| / pulse (gap
+     included) wins (ties: lowest number).
   2. Naming of the match: protocol 1 → **Princeton** (TE = measured pulse).
      The inverted 36:1 pattern (protocols 11/12) is exactly CAME and Nice FLO:
      pulse within ±15 % of 320 µs → **CAME**, within ±15 % of 700 µs →
@@ -108,9 +122,32 @@ them to the learner. Overflow drops the buffer and resets the current segment.
 - A decoded frame counts only when the **same** frame (protocol, bits, key)
   is decoded at least twice within one press.
 - **RAW fallback**: if no decoder matches but ≥ 3 consecutive segments have the
-  same duration count (±2) and ≥ 16 durations, the press yields a RAW capture:
+  same duration count (±2), ≥ 16 durations and no pulse under 80 µs, the press
+  yields a RAW capture:
   those segments with their gaps (max 2 000 durations). Its **representative**
   is one of those segments with the most common duration count.
+- **RAW cleaning** (added 2026-12-07 at Matteo's request, after comparing a
+  learned RAW with his Bruce recording of the same gate: same code, but the
+  RF433R lengthened HIGHs and shortened LOWs by ~30 µs, drifting within and
+  across frames). A RAW run that is clearly one frame repeated is rewritten:
+  - frames = durations between gaps; the frames with the most common length
+    are the candidates; their position-by-position median is the middle frame;
+  - per level, the middle frame's lengths sorted and split into classes where
+    one is > 1.3 × the previous; every length within ±25 % of its class mean;
+  - a candidate agrees when each duration is nearest (by ratio) to the middle
+    frame's class at that position; ≥ 3 frames and ≥ 80 % of **all** frames
+    must agree (a remote alternating two frames, of the same length or not,
+    stays as received);
+  - receiver offset: with as many HIGH as LOW classes, paired by rank, offset
+    = mean of (HIGH − LOW) / 2; used only when every pair is within
+    max(20 µs, 50 %) of it, it is ≤ 60 µs (measured 27–29 µs) and ≤ 15 % of
+    the shortest pair's mean (rc-switch protocol 3's unequal levels are 20 %,
+    or less with a receiver offset on top); HIGHs − offset, LOWs + offset;
+  - output: the cleaned frame plus the agreeing frames' median gap, 10 times
+    (fewer if over 2 000 durations). Otherwise the RAW stays as received.
+  Measured: Matteo's home gate learned with the RF433R cleans to 340/633 µs
+  HIGH, 338/636 µs LOW; his Bruce recording (CC1101) cleans to 333/639 µs.
+  CAPTURED shows "RAW cleaned" or "RAW as received".
 - A **press ends** after 300 ms without a valid segment (time = sum of the fed
   durations, so the logic is pure). Noise never closes a segment, so the open
   segment is capped at 512 durations (cleared when exceeded).
@@ -137,9 +174,12 @@ HEARD times out silently. ROLLING is dismissed with A or B.
 Header `LEARN MODE` + battery. Body by state:
 - LISTENING: "Press a button on the remote near the receiver."
 - HEARD: "Got it. Press the same button again."
-- CAPTURED: protocol, bits, key in hex, TE (or "RAW, N pulses"); hints `[A] Save`, `[B] Discard`.
+- CAPTURED: protocol, bits, key in hex, TE (or "RAW cleaned" / "RAW as received", N pulses); hints `[A] Save`, `[B] Discard`.
 - ROLLING: "Codes differ: rolling code (cannot be copied) or another button." `[A/B] OK`.
 - SAVED: "Saved as New N" for 1.5 s.
+- LISTENING and HEARD also show `Last: <frames> frames, <result>` for the last
+  press that was not pure noise (added during the device test: it shows on
+  battery, without the serial log, why a press was not taken).
 Footer: `[hold B] Wi-Fi`, idle countdown.
 
 ### Sounds (added to the cue table)
@@ -154,7 +194,7 @@ Footer: `[hold B] Wi-Fi`, idle countdown.
 
 ### Serial log
 
-Every press end prints one line (`[learn] press: N segments, <protocol> <bits>
+Every press end (except noise-only presses with fewer than 3 segments) prints one line (`[learn] press: N segments, <protocol> <bits>
 bit key <hex> TE <us>` or `RAW <n> durations` or `nothing`) and the
 representative segment's durations, so a real capture can become a test fixture.
 

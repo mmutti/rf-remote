@@ -4,7 +4,10 @@
 #include <cstdint>
 #include <vector>
 
-enum class Cue { PowerOn, Up, Down, FirstGate, Sent, Error, PowerOff, WifiOn, WifiOff };
+enum class Cue {
+  PowerOn, Up, Down, FirstGate, Sent, Error, PowerOff, WifiOn, WifiOff,
+  LearnOn, Heard, Captured, Saved,  // learn mode
+};
 
 struct Note {
   uint16_t freq_hz;

@@ -140,6 +140,52 @@ void uiDrawRemote(const std::vector<String>& names, const MenuModel& menu, uint3
   canvas.pushSprite(0, 0);
 }
 
+void uiDrawLearn(const LearnScreen& screen, uint32_t ms_left, uint32_t hold_b_ms, int battery_pct, bool battery_low) {
+  canvas.fillSprite(TFT_BLACK);
+  drawHeader("LEARN MODE", battery_pct, battery_low);
+
+  canvas.setTextDatum(top_center);
+  canvas.setFont(&fonts::Font4);
+  if (canvas.textWidth(screen.title) > kWidth - 8) canvas.setFont(&fonts::Font2);
+  canvas.setTextColor(screen.color);
+  canvas.drawString(screen.title, kWidth / 2, 36);
+
+  canvas.setFont(&fonts::Font2);
+  canvas.setTextColor(TFT_WHITE);
+  int y = 72;
+  int start = 0;
+  while (start <= static_cast<int>(screen.body.length())) {
+    int newline = screen.body.indexOf('\n', start);
+    if (newline < 0) newline = screen.body.length();
+    for (const String& line : wrapText(screen.body.substring(start, newline), kWidth - 10)) {
+      canvas.drawString(line, kWidth / 2, y);
+      y += 18;
+    }
+    start = newline + 1;
+  }
+  if (!screen.hint.isEmpty()) {
+    canvas.setTextColor(TFT_CYAN);
+    canvas.drawString(fitText(screen.hint, kWidth - 6), kWidth / 2, kFooterTop - 22);
+  }
+  canvas.setTextDatum(top_left);
+
+  canvas.drawFastHLine(5, kFooterTop, kWidth - 10, kGrey);
+  canvas.setFont(&fonts::Font0);
+  if (hold_b_ms > HOLD_HINT_MS) {
+    canvas.setTextColor(TFT_CYAN);
+    canvas.drawString("Wi-Fi...", 6, kFooterTop + 8);
+    drawBar(6, kFooterTop + 22, kWidth - 12, 10, static_cast<float>(hold_b_ms) / LONG_PRESS_MS, TFT_CYAN);
+    canvas.pushSprite(0, 0);
+    return;
+  }
+  drawBar(6, kFooterTop + 5, 92, 7, static_cast<float>(ms_left) / LEARN_IDLE_MS, TFT_DARKGREEN);
+  canvas.setTextColor(kGrey);
+  canvas.drawString(String((ms_left + 999) / 1000) + "s", 104, kFooterTop + 5);
+  canvas.setTextColor(kDim);
+  canvas.drawString("[hold B] Wi-Fi", 6, kFooterTop + 28);
+  canvas.pushSprite(0, 0);
+}
+
 void uiDrawMessage(const char* title, const String& body, uint16_t color) {
   canvas.fillSprite(TFT_BLACK);
   canvas.setFont(&fonts::Font4);

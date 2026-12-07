@@ -9,6 +9,7 @@
 
 #include "codes.h"
 #include "config.h"
+#include "learn/save.h"
 #include "signal/sub_file.h"
 #include "web_page.h"
 
@@ -207,6 +208,23 @@ void handleDelete() {
   sendResult(ok, ok ? "" : "Cannot delete file");
 }
 
+// POST /api/rename?name=<file>&to=<typed name>; ".sub" is added when missing.
+void handleRename() {
+  touch();
+  String name;
+  if (!requireExistingCode(name)) return;
+  String target = learn::renameTarget(server.arg("to").c_str()).c_str();
+  String error = sig::checkFileName(target.c_str()).c_str();
+  if (error.isEmpty() && !target.equalsIgnoreCase(name)) {
+    for (const String& existing : codesList()) {
+      if (existing.equalsIgnoreCase(target)) error = "Name already used";
+    }
+  }
+  if (error.isEmpty() && target != name && !codesRename(name, target)) error = "Cannot rename file";
+  Serial.printf("Rename %s -> %s: %s\n", name.c_str(), target.c_str(), error.isEmpty() ? "OK" : error.c_str());
+  sendResult(error.isEmpty(), error);
+}
+
 void handleSend() {
   touch();
   String name;
@@ -222,6 +240,7 @@ void registerRoutes() {
   server.on("/api/files", HTTP_GET, handleFiles);
   server.on("/api/upload", HTTP_POST, handleUploadDone, handleUploadChunk);
   server.on("/api/delete", HTTP_POST, handleDelete);
+  server.on("/api/rename", HTTP_POST, handleRename);
   server.on("/api/send", HTTP_POST, handleSend);
   for (const char* probe : kCaptiveProbes) server.on(probe, redirectToPortal);
   server.onNotFound(redirectToPortal);

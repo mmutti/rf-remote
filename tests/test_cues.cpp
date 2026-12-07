@@ -41,3 +41,10 @@ TEST(wifi_cues_match_spec) {
   CHECK(sameNotes(cueNotes(Cue::WifiOn), {{2500, 50}, {3500, 50}, {2500, 50}, {3500, 50}}));
   CHECK(sameNotes(cueNotes(Cue::WifiOff), {{3500, 50}, {2500, 250}}));
 }
+
+TEST(learn_cues_match_spec) {
+  CHECK(sameNotes(cueNotes(Cue::LearnOn), {{3000, 80}, {1500, 80}, {3000, 80}}));
+  CHECK(sameNotes(cueNotes(Cue::Heard), {{2700, 120}}));
+  CHECK(sameNotes(cueNotes(Cue::Captured), {{3500, 60}, {3500, 60}, {3500, 60}}));
+  CHECK(sameNotes(cueNotes(Cue::Saved), {{2000, 60}, {3500, 200}}));
+}

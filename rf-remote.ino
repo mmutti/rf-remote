@@ -1,4 +1,5 @@
 // RF Remote: gate opener firmware for M5StickC Plus2 + M5 RF433T (SYN115).
+// With the M5 RF433R attached instead, it boots into learn mode.
 
 #include <M5Unified.h>
 
@@ -9,16 +10,20 @@
 #include "src/input/idle.h"
 #include "src/input/menu_model.h"
 #include "src/input/press_tracker.h"
+#include "src/learn/listener.h"
+#include "src/learn_mode.h"
 #include "src/portal.h"
 #include "src/power.h"
 #include "src/radio.h"
+#include "src/receiver.h"
 #include "src/sender.h"
 #include "src/sound.h"
 #include "src/ui.h"
 
-enum class Mode { Remote, Ap };
+enum class Mode { Remote, Ap, Learn };
 
 static Mode mode = Mode::Remote;
+static Mode homeMode = Mode::Remote;  // where leaving Wi-Fi setup returns
 static PressTracker upButton(LONG_PRESS_MS, false);
 static PressTracker downButton(LONG_PRESS_MS, false);
 static MenuModel menu(UI_VISIBLE_ROWS);
@@ -26,16 +31,13 @@ static std::vector<String> fileNames;
 static std::vector<String> displayNames;
 static uint32_t lastActivityMs = 0;
 
-// Reloads the code list, keeping `preferred` selected when present.
+// Reloads the code list, keeping `preferred` selected when present, else the
+// last sent gate (for example when `preferred` was deleted).
 static void reloadCodes(const String& preferred) {
   fileNames = codesList();
   displayNames.clear();
-  int selected = 0;
-  for (size_t i = 0; i < fileNames.size(); ++i) {
-    displayNames.push_back(codesDisplayName(fileNames[i]));
-    if (fileNames[i] == preferred) selected = static_cast<int>(i);
-  }
-  menu.setItems(static_cast<int>(fileNames.size()), selected);
+  for (const String& name : fileNames) displayNames.push_back(codesDisplayName(name));
+  menu.setItems(static_cast<int>(fileNames.size()), preferredIndex(fileNames, preferred, codesLastSent()));
 }
 
 static String selectedFileName() {
@@ -45,6 +47,8 @@ static String selectedFileName() {
 static void drawAp() { uiDrawAp(portalSsid(), portalPassword(), portalUrl(), portalClientCount()); }
 
 static void enterAp() {
+  if (mode == Mode::Learn) learnLeave();
+  codesForgetRenames();
   portalStart();
   mode = Mode::Ap;
   drawAp();
@@ -52,11 +56,16 @@ static void enterAp() {
 }
 
 static void exitAp(uint32_t now) {
-  String keep = selectedFileName();
+  String keep = codesRenamedName(selectedFileName());  // the page may have renamed it
   portalStop();
   soundPlay(Cue::WifiOff);
-  reloadCodes(keep);
-  mode = Mode::Remote;
+  if (homeMode == Mode::Learn) {
+    learnEnter();
+    mode = Mode::Learn;
+  } else {
+    reloadCodes(keep);
+    mode = Mode::Remote;
+  }
   lastActivityMs = now;
 }
 
@@ -76,6 +85,27 @@ static void loopAp(PressEvent down) {
   if (clients != lastClients) {
     lastClients = clients;
     drawAp();
+  }
+}
+
+// Learn mode: B long press opens Wi-Fi setup; A and B short drive the session.
+static void loopLearn(PressEvent down, bool aPressed, uint32_t now) {
+  if (down == PressEvent::Long) {
+    enterAp();
+    return;
+  }
+  if (learnStep(aPressed, down == PressEvent::Short, now)) lastActivityMs = millis();
+  now = millis();  // after any blocking sound
+  uint32_t idle = elapsedSince(now, lastActivityMs);
+  if (idle >= LEARN_IDLE_MS) {
+    learnLeave();
+    soundPlay(Cue::PowerOff);
+    powerOffNow();
+  }
+  static uint32_t lastDrawMs = 0;
+  if (now - lastDrawMs >= 100) {
+    lastDrawMs = now;
+    learnDraw(idle < LEARN_IDLE_MS ? LEARN_IDLE_MS - idle : 0, downButton.heldMs(now));
   }
 }
 
@@ -114,6 +144,10 @@ void setup() {
   cfg.internal_spk = false;  // the buzzer is driven directly by src/sound.cpp
   M5.begin(cfg);
   radioBegin();  // again: M5.begin() may reconfigure the Grove pins
+  M5.update();
+  const int edges = receiverCountEdges(RECEIVER_PROBE_MS);
+  const bool learnMode = learn::receiverPresent(edges) || M5.BtnA.isPressed();  // A held: manual
+  if (!learnMode) radioBegin();  // the probe made PIN_RF_RX an input: it is PIN_RF_TX if set to 33
   soundBegin();
   uiBegin();
   codesBegin();
@@ -128,9 +162,15 @@ void setup() {
     soundPlay(Cue::Sent);
     return true;
   });
-  lastActivityMs = millis();
-  Serial.printf("RF Remote started, %u codes\n", static_cast<unsigned>(fileNames.size()));
-  soundPlay(Cue::PowerOn);
+  if (learnMode) {
+    homeMode = mode = Mode::Learn;
+    learnEnter();
+    Serial.printf("RF Remote started in learn mode (%d edges)\n", edges);
+    soundPlay(Cue::LearnOn);
+  } else {
+    Serial.printf("RF Remote started, %u codes\n", static_cast<unsigned>(fileNames.size()));
+    soundPlay(Cue::PowerOn);
+  }
   lastActivityMs = millis();
 }
 
@@ -150,6 +190,11 @@ void loop() {
 
   if (mode == Mode::Ap) {
     loopAp(down);
+    delay(2);
+    return;
+  }
+  if (mode == Mode::Learn) {
+    loopLearn(down, sendPressed, now);
     delay(2);
     return;
   }

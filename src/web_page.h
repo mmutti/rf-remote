@@ -64,10 +64,12 @@ async function loadFiles() {
               : esc(f.protocol) + ' &middot; ' + f.freq_mhz.toFixed(2) + ' MHz &middot; ' + f.size + ' B'}</div>
         </div>
         <button data-i="${i}" data-action="send" ${f.error ? 'disabled' : ''}>Send</button>
+        <button data-i="${i}" data-action="rename">Rename</button>
         <button data-i="${i}" data-action="delete" class="danger">Delete</button>
       </div>`).join('');
     filesEl.querySelectorAll('button').forEach(b => {
-      b.onclick = () => (b.dataset.action === 'send' ? sendFile : deleteFile)(files[b.dataset.i].name);
+      const actions = { send: sendFile, rename: renameFile, delete: deleteFile };
+      b.onclick = () => actions[b.dataset.action](files[b.dataset.i].name);
     });
   } catch (e) {
     filesEl.innerHTML = '<div class="error">Cannot load the list: ' + esc(e) + '</div>';
@@ -84,6 +86,14 @@ async function sendFile(name) {
   const r = await post('/api/send?name=' + encodeURIComponent(name));
   statusEl.innerHTML = r.ok ? '<span class="ok">Sent ' + esc(name) + '</span>'
                             : '<span class="error">' + esc(name) + ': ' + esc(r.error) + '</span>';
+}
+
+async function renameFile(name) {
+  const typed = prompt('New name for ' + name.replace(/\.sub$/i, ''), name.replace(/\.sub$/i, ''));
+  if (typed === null || !typed.trim()) return;
+  const r = await post('/api/rename?name=' + encodeURIComponent(name) + '&to=' + encodeURIComponent(typed));
+  statusEl.innerHTML = r.ok ? 'Renamed ' + esc(name) : '<span class="error">' + esc(r.error) + '</span>';
+  loadFiles();
 }
 
 async function deleteFile(name) {

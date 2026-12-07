@@ -1,3 +1,7 @@
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "input/menu_model.h"
 #include "test.h"
 
@@ -41,4 +45,20 @@ TEST(empty_menu_is_inert) {
   CHECK_EQ(m.selected(), 0);
   CHECK_EQ(m.scroll(), 0);
   CHECK_EQ(m.count(), 0);
+}
+
+TEST(preferred_index_falls_back) {
+  const std::vector<std::string> names{"A.sub", "Home.sub", "Work.sub"};
+  CHECK_EQ(preferredIndex(names, std::string("Work.sub"), std::string("Home.sub")), 2);
+  // The selected gate was renamed in Wi-Fi setup: the last sent one, not the first.
+  CHECK_EQ(preferredIndex(names, std::string("New 1.sub"), std::string("Home.sub")), 1);
+  CHECK_EQ(preferredIndex(names, std::string("New 1.sub"), std::string("Gone.sub")), 0);
+}
+
+TEST(follow_renames_in_order) {
+  const std::vector<std::pair<std::string, std::string>> renames{
+      {"New 1.sub", "Garage.sub"}, {"Garage.sub", "Box.sub"}, {"New 2.sub", "Home.sub"}};
+  CHECK(followRenames(std::string("New 1.sub"), renames) == "Box.sub");
+  CHECK(followRenames(std::string("New 2.sub"), renames) == "Home.sub");
+  CHECK(followRenames(std::string("Work.sub"), renames) == "Work.sub");
 }

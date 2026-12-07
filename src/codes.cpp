@@ -6,8 +6,12 @@
 #include <algorithm>
 
 #include "config.h"
+#include "input/menu_model.h"
 
 namespace {
+
+std::vector<std::pair<String, String>> renames;  // (from, to), in order
+
 
 constexpr const char* kPrefsNamespace = "rfremote";
 constexpr const char* kLastSentKey = "last";
@@ -55,7 +59,28 @@ bool codesRead(const String& name, std::string& out) {
   return read == size;
 }
 
+bool codesWrite(const String& name, const std::string& text) {
+  File file = LittleFS.open(codesPath(name), FILE_WRITE);
+  if (!file) return false;
+  size_t written = file.write(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+  file.close();
+  if (written == text.size()) return true;
+  LittleFS.remove(codesPath(name));
+  return false;
+}
+
 bool codesRemove(const String& name) { return LittleFS.remove(codesPath(name)); }
+
+bool codesRename(const String& from, const String& to) {
+  if (!LittleFS.rename(codesPath(from), codesPath(to))) return false;
+  if (codesLastSent() == from) codesSetLastSent(to);  // keep the gate selected at power-on
+  renames.emplace_back(from, to);
+  return true;
+}
+
+String codesRenamedName(const String& name) { return followRenames(name, renames); }
+
+void codesForgetRenames() { renames.clear(); }
 
 String codesPath(const String& name) { return String(CODES_DIR) + "/" + name; }
 

@@ -5,7 +5,8 @@ Pocket gate opener for the **M5StickC Plus2** with the **M5 RF433T** unit (SYN11
 The device powers itself off 10 seconds after the last button press.
 
 Gate codes are Flipper/Bruce `.sub` files, uploaded from a phone over a Wi-Fi
-access point the device opens on demand.
+access point the device opens on demand, or learned from the original remotes
+with the **M5 RF433R** receiver unit.
 
 ## Hardware
 
@@ -13,6 +14,7 @@ access point the device opens on demand.
 |---|---|
 | M5StickC Plus2 | USB-C for flashing and charging |
 | M5 RF433T (SYN115) | Grove port; data on **G32** (yellow wire) |
+| M5 RF433R (only to learn codes) | Grove port instead of the RF433T; data on **G33** (white wire) |
 
 If nothing is transmitted, check the wiring and try `PIN_RF_TX = 33` in
 `src/config.h`.
@@ -23,7 +25,7 @@ Requirements: `arduino-cli` with core `esp32:esp32` 3.3.x, libraries M5Unified a
 M5GFX.
 
 ```bash
-make test      # host unit tests (parser, encoders, buttons, menu) with g++
+make test      # host unit tests (parser, encoders, decoder, learning, buttons, menu) with g++
 make compile   # firmware build for esp32:esp32:m5stack_stickc_plus2
 make upload    # build and flash (PORT=/dev/ttyACM0 by default)
 make monitor   # serial log at 115200 baud
@@ -63,7 +65,42 @@ without looking at the screen:
 | four-note warble | Wi-Fi setup on (buttons in the list do nothing until you leave it) |
 | short then long note | Wi-Fi setup off, back to the gate list |
 
-Inside Wi-Fi setup only the page's test-sends make sounds. Tones are defined in `src/audio/cues.cpp`.
+Inside Wi-Fi setup only the page's test-sends make sounds. Learn mode has its
+own sounds (below). Tones are defined in `src/audio/cues.cpp`.
+
+## Learning codes (RF433R)
+
+1. Power off, unplug the RF433T, plug the RF433R into the Grove port, power on.
+   The device notices the receiver and starts in **learn mode** (high-low-high
+   sound, `LEARN MODE` on the screen). Holding **A** while powering on forces
+   learn mode.
+2. Press a button of the original remote near the receiver: one beep,
+   `PRESS AGAIN`. Press the same button again within 15 seconds. The `Last:`
+   line shows what the last press gave (frames received and the result).
+3. Same code twice: three quick beeps and `CAPTURED` with the protocol and key.
+   **A** saves it as `New 1`, `New 2`, … (rising two notes, `SAVED`); **B**
+   discards it. Rename it from the Wi-Fi page.
+4. `CODES DIFFER` (error sound): the remote uses rolling codes and cannot be
+   copied, or the second press was another button. **A** or **B** to retry.
+   `CAPTURED` does not prove a fixed code: try every learned code at its gate.
+5. Power off, put the RF433T back, power on: the new gates are in the list.
+
+Known fixed-code protocols (Princeton, CAME, Nice FLO, rc-switch) are saved as
+clean key files; any other repeating signal as RAW. When the RAW signal is one
+frame repeated (`RAW cleaned`), its lengths are evened out, the receiver's
+HIGH/LOW offset is removed when it is clearly the receiver's, and the frame is
+saved 10 times; otherwise it is saved as received. Remotes using rc-switch
+protocol 4 cannot be learned. Wi-Fi setup works as in the gate list (hold **B**)
+and returns to learn mode. Learn mode powers off after 2 minutes without
+activity. The serial log (`make monitor`) prints every press, for diagnosis.
+
+| Sound | Meaning |
+|---|---|
+| high-low-high | powered on in learn mode |
+| one beep | first press heard: press again |
+| three quick high beeps | code captured: A saves, B discards |
+| low then high note | saved |
+| two low falling notes | codes differ, or cannot save |
 
 ## Adding gate codes (Wi-Fi setup)
 
@@ -75,7 +112,9 @@ Inside Wi-Fi setup only the page's test-sends make sounds. Tones are defined in 
 3. Upload one or more `.sub` files. Each file is checked before it is stored;
    unsupported files are rejected with the reason. Uploading the same name again
    replaces the file.
-4. Use **Send** on the page to test a code, **Delete** to remove it.
+4. Use **Send** on the page to test a code, **Rename** to change its name
+   (learned codes arrive as `New 1`, `New 2`, …; `.sub` is added for you),
+   **Delete** to remove it.
 5. Hold **B** for 2 seconds to return to the gate list. Wi-Fi setup also closes
    by itself after 10 minutes without page activity.
 
@@ -115,16 +154,21 @@ open the gate and can desynchronise the original remote.
 ## Project layout
 
 ```
-rf-remote.ino           setup/loop, gate list and Wi-Fi setup modes
+rf-remote.ino           setup/loop, gate list, learn and Wi-Fi setup modes
 src/config.h            pins, timeouts, limits
 src/codes.*             code files on LittleFS (/codes), last sent gate in NVS
 src/portal.*            soft AP, captive DNS, web server, file API
 src/web_page.h          the web page
 src/radio.*             bit-banged OOK transmitter on the data pin
 src/sender.*            file -> validated, encoded duration list
+src/receiver.*          RF433R detection and edge capture (interrupt, ring buffer)
+src/learn_mode.*        learn mode: receiver -> session -> sounds, screen, storage
+src/sound.*             buzzer cues (LEDC square wave)
 src/ui.*                screens
 src/power.*             power-off and battery
-src/signal/             .sub parser and protocol encoders (pure C++, host-tested)
+src/signal/             .sub parser, writer and protocol encoders (pure C++, host-tested)
+src/learn/              frame decoder, press listener, RAW cleaner, two-press session (pure C++, host-tested)
+src/audio/              cue table and tone duty (pure C++, host-tested)
 src/input/              press tracker and menu model (pure C++, host-tested)
 tests/                  host tests and .sub fixtures
 docs/superpowers/       design spec and implementation plan

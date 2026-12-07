@@ -6,9 +6,14 @@
 
 // RF433T (SYN115) data line on the Grove port (yellow wire).
 constexpr int PIN_RF_TX = 32;
+// RF433R data output on the Grove port (white wire); also used to detect the
+// receiver at boot (it outputs continuous noise).
+constexpr int PIN_RF_RX = 33;
+constexpr uint32_t RECEIVER_PROBE_MS = 100;
 
 constexpr uint32_t REMOTE_IDLE_MS = 10000;  // power off after this long without input
 constexpr uint32_t AP_IDLE_MS = 600000;     // leave Wi-Fi setup after 10 minutes idle
+constexpr uint32_t LEARN_IDLE_MS = 120000;  // learn mode: power off after 2 minutes without activity
 constexpr uint32_t LONG_PRESS_MS = 2000;    // side button B hold toggling Wi-Fi setup
 constexpr uint32_t HOLD_HINT_MS = 500;      // show the hold progress bar after this
 constexpr uint32_t LOW_BATTERY_MV = 3450;
