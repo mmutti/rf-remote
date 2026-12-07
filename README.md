@@ -1,12 +1,40 @@
 # RF Remote
 
-Pocket gate opener for the **M5StickC Plus2** with the **M5 RF433T** unit (SYN115,
-433.92 MHz OOK transmitter). Turn it on, pick the gate, press the front button.
-The device powers itself off 10 seconds after the last button press.
-
-Gate codes are Flipper/Bruce `.sub` files, uploaded from a phone over a Wi-Fi
-access point the device opens on demand, or learned from the original remotes
+A pocket gate opener built on the **M5StickC Plus2**. It replaces the bunch of
+433.92 MHz remotes for your gates and garage doors: it sends their codes through
+the **M5 RF433T** transmitter unit and learns them from the original remotes
 with the **M5 RF433R** receiver unit.
+
+It is made to be used while driving: the gate you used last is already
+selected when you turn it on, every action has its own sound so you never need
+to look at the screen, and it switches itself off 10 seconds after the last
+button press.
+
+## Features
+
+- **All your gates in one device.** Pick the gate with the side buttons, press
+  the front button to send; hold it to keep sending.
+- **Eyes-free.** Distinct sounds for up, down, first gate, sent, error and
+  power-off: count the presses from the first-gate sound.
+- **Learns from the original remote.** Plug in the RF433R instead of the
+  transmitter and the device starts in learn mode. Press the remote's button
+  twice, then save. Princeton (PT2262/EV1527), CAME, Nice FLO and rc-switch
+  protocols 1–12 are decoded into clean key files; any other repeating signal is
+  stored as RAW, and when it is one frame repeated the receiver's jitter and
+  distortion are cleaned out. Two presses that differ (rolling codes) are refused.
+- **Setup from the phone, no app.** The device opens a Wi-Fi access point and
+  shows a QR code; the web page uploads, test-sends, renames and deletes codes.
+- **Flipper Zero / Bruce compatible.** Codes are standard `.sub` files (Key and
+  RAW), so recordings made with a Flipper or the Bruce firmware work as they are.
+- **Host-tested core.** Parsing, encoding, decoding, learning and the button
+  logic are plain C++ with unit tests that run on the PC (`make test`).
+
+## Responsible use
+
+Use it only for gates and doors you are allowed to open. It copies **fixed
+codes** only: most recent remotes use rolling codes, which cannot be copied
+(see [Supported codes](#supported-codes)). Short-range transmitters on
+433.92 MHz are regulated: keep to your country's rules.
 
 ## Hardware
 
@@ -170,6 +198,31 @@ src/signal/             .sub parser, writer and protocol encoders (pure C++, hos
 src/learn/              frame decoder, press listener, RAW cleaner, two-press session (pure C++, host-tested)
 src/audio/              cue table and tone duty (pure C++, host-tested)
 src/input/              press tracker and menu model (pure C++, host-tested)
-tests/                  host tests and .sub fixtures
-docs/superpowers/       design spec and implementation plan
+tests/                  host tests and .sub fixtures (made-up codes)
+docs/superpowers/       design specs and implementation plans
 ```
+
+## How it works
+
+- **Sending.** A `.sub` file becomes a list of signed durations in µs (positive =
+  carrier on); the radio module bit-bangs them on the transmitter's data pin with
+  busy-wait delays.
+- **Receiving.** A GPIO interrupt timestamps every edge of the receiver's output
+  into a ring buffer; the main loop turns them into durations.
+- **Learning.** Durations are split into frames at LOWs of 4 ms or more. Each
+  frame is matched against the rc-switch protocol table: bits are told apart by
+  grouping each level's durations into short and long, which survives the
+  receiver lengthening one level and shortening the other. A press ends after
+  300 ms without frames; a code counts when the same frame arrives at least
+  twice in a press, and is captured when two presses agree.
+
+The design notes and implementation plans written while developing it with
+Claude Code are in `docs/superpowers/`.
+
+## Credits
+
+- [Bruce](https://github.com/pr3y/Bruce) firmware: M5StickC Plus2 and RF433R pin
+  mapping, the buzzer approach, CAME and Nice FLO timings; its `.sub` recordings
+  (numeric presets, long gaps) are read as they are.
+- [rc-switch](https://github.com/sui77/rc-switch): protocol timing table.
+- Flipper Zero: the `.sub` file format.
