@@ -3,8 +3,8 @@
 FQBN := esp32:esp32:m5stack_stickc_plus2
 PORT ?= /dev/ttyACM0
 
-TEST_SOURCES := $(wildcard tests/*.cpp) $(wildcard src/signal/*.cpp) $(wildcard src/input/*.cpp)
-TEST_HEADERS := $(wildcard tests/*.h) $(wildcard src/signal/*.h) $(wildcard src/input/*.h)
+TEST_SOURCES := $(wildcard tests/*.cpp) $(wildcard src/signal/*.cpp) $(wildcard src/input/*.cpp) $(wildcard src/audio/*.cpp)
+TEST_HEADERS := $(wildcard tests/*.h) $(wildcard src/signal/*.h) $(wildcard src/input/*.h) $(wildcard src/audio/*.h)
 
 .PHONY: test compile upload monitor clean
 

@@ -46,6 +46,25 @@ right side, button A on the front below the screen.
   instead; in both cases the power button turns it back on.
 - While sending, the red LED is lit.
 
+### Sounds (eyes-free use)
+
+Every action in the gate list has its own sound, so the remote can be used
+without looking at the screen:
+
+| Sound | Meaning |
+|---|---|
+| two rising notes | powered on (last gate used is selected) |
+| short high beep | moved up |
+| short low beep | moved down |
+| quick double beep | you are on the **first** gate: count presses from here |
+| three rising notes | code sent (once, after the last repeat) |
+| two low falling notes | error: the code could not be sent |
+| two falling notes | powering off |
+| four-note warble | Wi-Fi setup on (buttons in the list do nothing until you leave it) |
+| short then long note | Wi-Fi setup off, back to the gate list |
+
+Inside Wi-Fi setup only the page's test-sends make sounds. Tones are defined in `src/audio/cues.cpp`.
+
 ## Adding gate codes (Wi-Fi setup)
 
 1. Hold **B** for 2 seconds. The screen shows a QR code, the network name

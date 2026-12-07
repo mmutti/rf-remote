@@ -13,6 +13,7 @@
 #include "src/power.h"
 #include "src/radio.h"
 #include "src/sender.h"
+#include "src/sound.h"
 #include "src/ui.h"
 
 enum class Mode { Remote, Ap };
@@ -47,11 +48,13 @@ static void enterAp() {
   portalStart();
   mode = Mode::Ap;
   drawAp();
+  soundPlay(Cue::WifiOn);
 }
 
 static void exitAp(uint32_t now) {
   String keep = selectedFileName();
   portalStop();
+  soundPlay(Cue::WifiOff);
   reloadCodes(keep);
   mode = Mode::Remote;
   lastActivityMs = now;
@@ -86,7 +89,8 @@ static void sendSelected() {
   if (!senderLoad(name, signal, error)) {
     Serial.printf("Cannot send %s: %s\n", name.c_str(), error.c_str());
     uiDrawMessage("ERROR", error, TFT_RED);
-    delay(2000);
+    soundPlay(Cue::Error);
+    delay(1500);
     return;
   }
   uiDrawMessage("SENDING", label, TFT_CYAN);
@@ -97,7 +101,8 @@ static void sendSelected() {
   } while (shouldRepeatSend(M5.BtnA.isPressed(), millis() - started));
   codesSetLastSent(name);
   uiDrawMessage("SENT", label, TFT_GREEN);
-  delay(500);
+  soundPlay(Cue::Sent);
+  delay(250);
 }
 
 void setup() {
@@ -106,20 +111,27 @@ void setup() {
   cfg.serial_baudrate = 115200;
   cfg.internal_imu = false;
   cfg.internal_mic = false;
-  cfg.internal_spk = false;
+  cfg.internal_spk = false;  // the buzzer is driven directly by src/sound.cpp
   M5.begin(cfg);
   radioBegin();  // again: M5.begin() may reconfigure the Grove pins
+  soundBegin();
   uiBegin();
   codesBegin();
   reloadCodes(codesLastSent());
   portalSetSendHandler([](const String& name, String& error) {
     std::vector<int32_t> signal;
-    if (!senderLoad(name, signal, error)) return false;
+    if (!senderLoad(name, signal, error)) {
+      soundPlay(Cue::Error);
+      return false;
+    }
     radioTransmit(signal);
+    soundPlay(Cue::Sent);
     return true;
   });
   lastActivityMs = millis();
   Serial.printf("RF Remote started, %u codes\n", static_cast<unsigned>(fileNames.size()));
+  soundPlay(Cue::PowerOn);
+  lastActivityMs = millis();
 }
 
 void loop() {
@@ -145,13 +157,15 @@ void loop() {
     enterAp();
     return;
   }
-  if (up == PressEvent::Short) {
+  if (up == PressEvent::Short && menu.count() > 0) {
     menu.up();
     changed = true;
+    soundPlay(navigationCue(true, menu.selected()));
   }
-  if (down == PressEvent::Short) {
+  if (down == PressEvent::Short && menu.count() > 0) {
     menu.down();
     changed = true;
+    soundPlay(navigationCue(false, menu.selected()));
   }
 
   if (sendPressed) {
@@ -162,7 +176,10 @@ void loop() {
   }
 
   uint32_t idle = elapsedSince(now, lastActivityMs);
-  if (idle >= REMOTE_IDLE_MS) powerOffNow();
+  if (idle >= REMOTE_IDLE_MS) {
+    soundPlay(Cue::PowerOff);
+    powerOffNow();
+  }
 
   static uint32_t lastDrawMs = 0;
   if (changed || now - lastDrawMs >= 100) {

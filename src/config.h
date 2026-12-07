@@ -12,6 +12,8 @@ constexpr uint32_t AP_IDLE_MS = 600000;     // leave Wi-Fi setup after 10 minute
 constexpr uint32_t LONG_PRESS_MS = 2000;    // side button B hold toggling Wi-Fi setup
 constexpr uint32_t HOLD_HINT_MS = 500;      // show the hold progress bar after this
 constexpr uint32_t LOW_BATTERY_MV = 3450;
+constexpr int PIN_BUZZER = 2;               // Plus2 on-board buzzer
+constexpr uint8_t SOUND_VOLUME = 204;       // 80% of a full square wave
 
 constexpr uint32_t MAX_SEND_MS = 30000;     // reject codes whose single send lasts longer
 
