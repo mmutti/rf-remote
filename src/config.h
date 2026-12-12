@@ -19,6 +19,19 @@ constexpr uint32_t HOLD_HINT_MS = 500;      // show the hold progress bar after 
 constexpr uint32_t LOW_BATTERY_MV = 3450;
 constexpr int PIN_BUZZER = 2;               // Plus2 on-board buzzer
 constexpr uint8_t SOUND_VOLUME = 204;       // 80% of a full square wave
+constexpr int PIN_BTN_A = 37;               // front button, active low
+constexpr int PIN_BTN_B = 39;               // side button, active low
+constexpr int PIN_BTN_PWR = 35;             // power button, active low
+
+// Custom sounds file (RTTTL) and its limits.
+constexpr const char* SOUNDS_PATH = "/sounds.txt";
+constexpr size_t MAX_SOUNDS_BYTES = 8 * 1024;
+constexpr uint32_t MAX_CUE_MS = 10000;      // per cue, rests included
+// Heard plays while learn mode waits for the second press; the receiver buffer
+// holds about 0.45 s of noise, so a longer Heard would lose that press.
+constexpr uint32_t MAX_HEARD_MS = 400;
+constexpr size_t MAX_CUE_NOTES = 256;
+constexpr uint32_t MIN_NOTE_MS = 10;
 
 constexpr uint32_t MAX_SEND_MS = 30000;     // reject codes whose single send lasts longer
 

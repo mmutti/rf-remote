@@ -1,0 +1,18 @@
+# RF Remote sounds: 8-bit style jingles.
+# Original melodies written for this project (major pentatonic, square-wave
+# arpeggios), not taken from any game. All notes sit in the buzzer's loud
+# band (G6-G7), so no fit=on is needed. Format: "Custom sounds" in README.md.
+
+PowerOn:d=16,o=7,b=150:g6,c,d,e,g,8e,4g
+Up:d=32,o=7,b=120:g
+Down:d=32,o=7,b=120:d
+FirstGate:d=32,o=7,b=120:e,e
+Sent:d=16,o=7,b=160:c,e,g,p,8e,4g
+Error:d=8,o=7,b=140:e,c,a6,4g6
+PowerOff:d=16,o=7,b=140:g,e,d,c,4a6
+WifiOn:d=32,o=7,b=125:c,e,g,c,e,g,8g
+WifiOff:d=32,o=7,b=125:g,e,c,a6,8g6
+LearnOn:d=16,o=7,b=150:a6,e,a6,e,8g
+Heard:d=32,o=7,b=150:e,g
+Captured:d=16,o=7,b=170:d,e,g
+Saved:d=16,o=7,b=150:g6,c,e,p,d,g,4c

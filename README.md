@@ -18,6 +18,9 @@ button press.
   the front button to send; hold it to keep sending.
 - **Eyes-free.** Distinct sounds for up, down, first gate, sent, error and
   power-off: count the presses from the first-gate sound.
+- **Your own melodies.** Replace any sound with a melody from a text file
+  (RTTTL, the old ringtone format) uploaded from the phone. Any button press
+  cuts a playing melody short.
 - **Learns from the original remote.** Plug in the RF433R instead of the
   transmitter and the device starts in learn mode. Press the remote's button
   twice, then save. Princeton (PT2262/EV1527), CAME, Nice FLO and rc-switch
@@ -125,7 +128,8 @@ without looking at the screen:
 | short then long note | Wi-Fi setup off, back to the gate list |
 
 Inside Wi-Fi setup only the page's test-sends make sounds. Learn mode has its
-own sounds (below). Tones are defined in `src/audio/cues.cpp`.
+own sounds (below). Built-in tones are defined in `src/audio/cues.cpp`; you can
+replace any of them with your own melody (see [Custom sounds](#custom-sounds)).
 
 ## Learning codes (RF433R)
 
@@ -183,6 +187,50 @@ Names are limited to 31 characters including `.sub`; files to 200 KB.
 
 The Wi-Fi password is generated once per device and kept across power cycles.
 
+## Custom sounds
+
+Any sound can be replaced by a melody from a text file, one line per sound, in
+[RTTTL](https://en.wikipedia.org/wiki/Ring_Tone_Text_Transfer_Language) (the
+old ringtone format). Start from one of the examples:
+
+- [`sounds/default.txt`](sounds/default.txt): the built-in beeps.
+- [`sounds/8bit.txt`](sounds/8bit.txt): original 8-bit style jingles.
+
+```
+# comment
+fit=on
+PowerOn:d=8,o=5,b=160:e,g,a,2c6
+Up:d=32,o=7,b=120:g
+```
+
+- **Line:** `Name:settings:notes`. Spaces, blank lines, `#` comments, Windows
+  line endings and a UTF-8 BOM are fine.
+- **Name:** `PowerOn`, `Up`, `Down`, `FirstGate`, `Sent`, `Error`, `PowerOff`,
+  `WifiOn`, `WifiOff`, `LearnOn`, `Heard`, `Captured`, `Saved` (any case).
+  Sounds left out keep their built-in beeps.
+- **Settings:** `d=` default duration (1, 2, 4, 8, 16, 32), `o=` default
+  octave (1–8), `b=` tempo in beats per minute (25–900). Defaults: `d=4,o=6,b=63`.
+- **Notes:** `[duration]letter[#][.][octave]`, comma-separated. Letters `a`–`g`
+  (`h` = `b`), `p` is a rest, `#` sharp, `.` one and a half times longer.
+  `8c#7.` is a dotted eighth C♯7.
+- **`fit=on`:** moves each melody by whole octaves so it lands in the buzzer's
+  loud band (1500–3500 Hz). Write the notes at the pitch you hear them; the tune
+  stays the same, only higher or lower.
+- **Limits:** 10 s and 256 notes per sound, notes of at least 10 ms, files up
+  to 8 KB. `Heard` stays under 0.4 s: learn mode keeps listening for the
+  second press while it plays.
+
+Upload the file in Wi-Fi setup, **Sounds** section. It is checked first: an
+error names the line (`line 7 (Sent): bad note "x"`) and the previous sounds
+stay. **Play** plays each sound on the device; **Download** returns the file
+in use; **Remove** goes back to the built-in beeps.
+
+Pressing any button while a melody plays stops it, and the press then works
+as usual. Pressing one during the power-off sound keeps the remote on.
+
+The file lives only on the device. If you transcribe music you don't own the
+rights to, keep it there and out of public repositories.
+
 ## Supported codes
 
 Flipper SubGhz `.sub` files (Key and RAW), the format Flipper Zero and Bruce save.
@@ -222,13 +270,14 @@ src/radio.*             bit-banged OOK transmitter on the data pin
 src/sender.*            file -> validated, encoded duration list
 src/receiver.*          RF433R detection and edge capture (interrupt, ring buffer)
 src/learn_mode.*        learn mode: receiver -> session -> sounds, screen, storage
-src/sound.*             buzzer cues (LEDC square wave)
+src/sound.*             buzzer cues (LEDC square wave), sounds file loading, press-to-stop
 src/ui.*                screens
 src/power.*             power-off and battery
 src/signal/             .sub parser, writer and protocol encoders (pure C++, host-tested)
 src/learn/              frame decoder, press listener, RAW cleaner, two-press session (pure C++, host-tested)
-src/audio/              cue table and tone duty (pure C++, host-tested)
-src/input/              press tracker and menu model (pure C++, host-tested)
+src/audio/              cue table, RTTTL sounds file, octave fit, tone duty (pure C++, host-tested)
+src/input/              press tracker, new-press detector, menu model (pure C++, host-tested)
+sounds/                 example sounds files
 tests/                  host tests and .sub fixtures (made-up codes)
 docs/images/            photos for this README
 docs/superpowers/       design specs and implementation plans

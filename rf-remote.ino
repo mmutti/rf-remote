@@ -9,6 +9,7 @@
 #include "src/config.h"
 #include "src/input/idle.h"
 #include "src/input/menu_model.h"
+#include "src/input/new_press.h"
 #include "src/input/press_tracker.h"
 #include "src/learn/listener.h"
 #include "src/learn_mode.h"
@@ -98,9 +99,12 @@ static void loopLearn(PressEvent down, bool aPressed, uint32_t now) {
   now = millis();  // after any blocking sound
   uint32_t idle = elapsedSince(now, lastActivityMs);
   if (idle >= LEARN_IDLE_MS) {
-    learnLeave();
-    soundPlay(Cue::PowerOff);
-    powerOffNow();
+    if (soundPlay(Cue::PowerOff)) {
+      learnLeave();
+      powerOffNow();
+    }
+    now = lastActivityMs = millis();  // a press stopped the power-off sound: stay on
+    idle = 0;
   }
   static uint32_t lastDrawMs = 0;
   if (now - lastDrawMs >= 100) {
@@ -119,8 +123,7 @@ static void sendSelected() {
   if (!senderLoad(name, signal, error)) {
     Serial.printf("Cannot send %s: %s\n", name.c_str(), error.c_str());
     uiDrawMessage("ERROR", error, TFT_RED);
-    soundPlay(Cue::Error);
-    delay(1500);
+    if (soundPlay(Cue::Error)) delay(1500);  // a press stops the sound and skips the wait
     return;
   }
   uiDrawMessage("SENDING", label, TFT_CYAN);
@@ -131,8 +134,18 @@ static void sendSelected() {
   } while (shouldRepeatSend(M5.BtnA.isPressed(), millis() - started));
   codesSetLastSent(name);
   uiDrawMessage("SENT", label, TFT_GREEN);
-  soundPlay(Cue::Sent);
-  delay(250);
+  if (soundPlay(Cue::Sent)) delay(250);  // a press stops the sound and skips the wait
+}
+
+// A button released and pressed again while a sound blocked the loop looks to
+// M5 (and so to the trackers) like one long hold. Report the release: the new
+// press is then seen one update later and acts as usual.
+static void catchUpReleases() {
+  const uint8_t released = soundTakeReleases();
+  const uint32_t now = millis();
+  if ((released & kBtnA) && M5.BtnA.isPressed()) M5.BtnA.setRawState(now, false);
+  if ((released & kBtnB) && M5.BtnB.isPressed()) M5.BtnB.setRawState(now, false);
+  if ((released & kBtnPwr) && M5.BtnPWR.isPressed()) M5.BtnPWR.setRawState(now, false);
 }
 
 void setup() {
@@ -151,6 +164,7 @@ void setup() {
   soundBegin();
   uiBegin();
   codesBegin();
+  soundsLoad();
   reloadCodes(codesLastSent());
   portalSetSendHandler([](const String& name, String& error) {
     std::vector<int32_t> signal;
@@ -162,6 +176,12 @@ void setup() {
     soundPlay(Cue::Sent);
     return true;
   });
+  // Arm the trackers now, from the buttons read above, so a press that stops
+  // the start-up sound counts. No new M5.update() here: it would use up the
+  // edge of an A press made during start-up. A button still held (the
+  // power-on press) is caught up by catchUpReleases() once released.
+  upButton.update(M5.BtnPWR.isPressed(), millis());
+  downButton.update(M5.BtnB.isPressed(), millis());
   if (learnMode) {
     homeMode = mode = Mode::Learn;
     learnEnter();
@@ -175,6 +195,7 @@ void setup() {
 }
 
 void loop() {
+  catchUpReleases();
   M5.update();
   uint32_t now = millis();
 
@@ -222,8 +243,10 @@ void loop() {
 
   uint32_t idle = elapsedSince(now, lastActivityMs);
   if (idle >= REMOTE_IDLE_MS) {
-    soundPlay(Cue::PowerOff);
-    powerOffNow();
+    if (soundPlay(Cue::PowerOff)) powerOffNow();
+    now = lastActivityMs = millis();  // a press stopped the power-off sound: stay on
+    idle = 0;
+    changed = true;
   }
 
   static uint32_t lastDrawMs = 0;

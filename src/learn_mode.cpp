@@ -87,9 +87,9 @@ void save(uint32_t now_ms) {
   }
   if (!ok) {
     Serial.printf("[learn] cannot save %s\n", name.c_str());
-    soundPlay(Cue::Error);
+    const bool played = soundPlay(Cue::Error);
     uiDrawMessage("ERROR", "Cannot save", TFT_RED);
-    delay(kErrorShowMs);
+    if (played) delay(kErrorShowMs);  // a press stops the sound and skips the wait
     return;
   }
   savedName = codesDisplayName(name.c_str());

@@ -9,8 +9,10 @@
 
 #include "codes.h"
 #include "config.h"
+#include "audio/sounds_file.h"
 #include "learn/save.h"
 #include "signal/sub_file.h"
+#include "sound.h"
 #include "web_page.h"
 
 namespace {
@@ -20,6 +22,7 @@ constexpr const char* kPasswordKey = "appass";
 constexpr const char* kPasswordAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
 constexpr size_t kPasswordLength = 10;
 constexpr const char* kUploadTempName = ".upload.tmp";
+constexpr const char* kSoundsTempPath = "/.sounds.tmp";
 
 const char* const kCaptiveProbes[] = {
     "/generate_204", "/gen_204",  "/hotspot-detect.html", "/library/test/success.html",
@@ -39,6 +42,11 @@ File uploadFile;
 String uploadName;
 String uploadError;
 size_t uploadSize = 0;
+
+File soundsUploadFile;
+String soundsUploadError;
+size_t soundsUploadSize = 0;
+bool soundsUploadStarted = false;
 
 void touch() { lastActivity = millis(); }
 
@@ -235,6 +243,123 @@ void handleSend() {
   touch();
 }
 
+// GET /api/sounds: which cues come from the sounds file, and how long each lasts.
+void handleSounds() {
+  touch();
+  const SoundsFile& sounds = soundsActive();
+  String body = String("{\"file\":") + (soundsFilePresent() ? "true" : "false") +
+                ",\"fit\":" + (sounds.fit ? "true" : "false") + ",\"cues\":[";
+  for (int i = 0; i < kCueCount; ++i) {
+    Cue cue = static_cast<Cue>(i);
+    if (i > 0) body += ",";
+    body += String("{\"name\":\"") + cueName(cue) + "\",\"custom\":" + (sounds.isCustom(cue) ? "true" : "false") +
+            ",\"ms\":" + String(static_cast<unsigned>(notesDurationMs(sounds.notes(cue)))) + "}";
+  }
+  body += "]}";
+  server.send(200, "application/json", body);
+}
+
+void handleSoundsFile() {
+  touch();
+  File file = soundsFilePresent() ? LittleFS.open(SOUNDS_PATH, FILE_READ) : File();
+  if (!file) {
+    server.send(404, "application/json", "{\"ok\":false,\"error\":\"No sounds file\"}");
+    return;
+  }
+  server.sendHeader("Content-Disposition", "attachment; filename=\"sounds.txt\"");
+  server.streamFile(file, "text/plain");
+  file.close();
+}
+
+void discardSoundsUpload() {
+  if (soundsUploadFile) soundsUploadFile.close();
+  LittleFS.remove(kSoundsTempPath);
+}
+
+// The new file replaces SOUNDS_PATH only once it parses; otherwise the old one stays.
+void handleSoundsUploadChunk() {
+  touch();
+  HTTPUpload& upload = server.upload();
+  switch (upload.status) {
+    case UPLOAD_FILE_START:
+      soundsUploadStarted = true;
+      soundsUploadError = "";
+      soundsUploadSize = 0;
+      soundsUploadFile = LittleFS.open(kSoundsTempPath, FILE_WRITE);
+      if (!soundsUploadFile) soundsUploadError = "Cannot write file";
+      break;
+    case UPLOAD_FILE_WRITE:
+      if (!soundsUploadError.isEmpty()) break;
+      soundsUploadSize += upload.currentSize;
+      if (soundsUploadSize > MAX_SOUNDS_BYTES) {
+        soundsUploadError = "File too large";
+        discardSoundsUpload();
+        break;
+      }
+      if (soundsUploadFile.write(upload.buf, upload.currentSize) != upload.currentSize) {
+        soundsUploadError = "Storage full";
+        discardSoundsUpload();
+      }
+      break;
+    case UPLOAD_FILE_END: {
+      if (!soundsUploadError.isEmpty()) break;
+      soundsUploadFile.close();
+      std::string text;
+      if (!fsReadText(kSoundsTempPath, text)) {
+        soundsUploadError = "Cannot read file";
+      } else {
+        SoundsParse parsed = parseSoundsFile(text);
+        if (!parsed.ok) soundsUploadError = parsed.error.c_str();
+      }
+      if (!soundsUploadError.isEmpty()) {
+        discardSoundsUpload();
+        break;
+      }
+      LittleFS.remove(SOUNDS_PATH);
+      if (!LittleFS.rename(kSoundsTempPath, SOUNDS_PATH)) {
+        soundsUploadError = "Cannot save file";
+        discardSoundsUpload();
+      }
+      break;
+    }
+    case UPLOAD_FILE_ABORTED:
+      soundsUploadError = "Upload aborted";
+      discardSoundsUpload();
+      break;
+  }
+}
+
+void handleSoundsUploadDone() {
+  touch();
+  if (!soundsUploadStarted && soundsUploadError.isEmpty()) soundsUploadError = "No file";
+  bool ok = soundsUploadError.isEmpty();
+  if (ok) soundsLoad();
+  Serial.printf("Sounds upload: %s\n", ok ? "OK" : soundsUploadError.c_str());
+  sendResult(ok, soundsUploadError);
+  soundsUploadStarted = false;
+  soundsUploadError = "";
+}
+
+void handleSoundsDelete() {
+  touch();
+  bool ok = !soundsFilePresent() || LittleFS.remove(SOUNDS_PATH);
+  soundsLoad();
+  sendResult(ok, ok ? "" : "Cannot delete file");
+}
+
+// POST /api/sounds/play?cue=<name>: plays the cue on the device, replies when it ends.
+void handleSoundsPlay() {
+  touch();
+  Cue cue;
+  if (!cueFromName(server.arg("cue").c_str(), cue)) {
+    sendResult(false, "Unknown cue");
+    return;
+  }
+  soundPlay(cue);
+  touch();
+  sendResult(true, "");
+}
+
 void registerRoutes() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/files", HTTP_GET, handleFiles);
@@ -242,6 +367,11 @@ void registerRoutes() {
   server.on("/api/delete", HTTP_POST, handleDelete);
   server.on("/api/rename", HTTP_POST, handleRename);
   server.on("/api/send", HTTP_POST, handleSend);
+  server.on("/api/sounds", HTTP_GET, handleSounds);
+  server.on("/api/sounds/file", HTTP_GET, handleSoundsFile);
+  server.on("/api/sounds/upload", HTTP_POST, handleSoundsUploadDone, handleSoundsUploadChunk);
+  server.on("/api/sounds/delete", HTTP_POST, handleSoundsDelete);
+  server.on("/api/sounds/play", HTTP_POST, handleSoundsPlay);
   for (const char* probe : kCaptiveProbes) server.on(probe, redirectToPortal);
   server.onNotFound(redirectToPortal);
   routesRegistered = true;

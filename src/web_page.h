@@ -26,6 +26,8 @@ static const char WEB_PAGE_HTML[] = R"HTML(<!DOCTYPE html>
   #log { font-size: .85rem; white-space: pre-wrap; margin-top: 8px; }
   .empty { color: #9ab; padding: 10px 0; }
   input[type=file] { width: 100%; margin: 4px 0 10px; }
+  a { color: #0ff; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -39,6 +41,17 @@ static const char WEB_PAGE_HTML[] = R"HTML(<!DOCTYPE html>
   <input id="picker" type="file" multiple>
   <button id="upload">Upload</button>
   <div id="log"></div>
+
+  <h2>Sounds</h2>
+  <div id="sounds-status" class="meta"></div>
+  <div id="sounds"></div>
+  <input id="sounds-picker" type="file" accept=".txt,text/plain">
+  <button id="sounds-upload">Upload sounds</button>
+  <div id="sounds-file" class="actions">
+    <a href="/api/sounds/file" download="sounds.txt">Download sounds.txt</a>
+    <button id="sounds-remove" class="danger">Remove</button>
+  </div>
+  <div id="sounds-log"></div>
 </main>
 <script>
 const filesEl = document.getElementById('files');
@@ -124,7 +137,73 @@ document.getElementById('upload').onclick = async () => {
   document.getElementById('picker').value = '';
 };
 
+const soundsEl = document.getElementById('sounds');
+const soundsStatusEl = document.getElementById('sounds-status');
+const soundsLogEl = document.getElementById('sounds-log');
+
+function seconds(ms) { return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'; }
+
+async function loadSounds() {
+  try {
+    const s = await (await fetch('/api/sounds')).json();
+    const custom = s.cues.filter(c => c.custom).length;
+    soundsStatusEl.textContent = s.file
+        ? 'Custom file: ' + custom + ' of ' + s.cues.length + ' cues, octave fit ' + (s.fit ? 'on' : 'off')
+        : 'Built-in beeps';
+    document.getElementById('sounds-file').style.display = s.file ? '' : 'none';
+    soundsEl.innerHTML = s.cues.map(c => `
+      <div class="file">
+        <div class="info">
+          <div class="name">${esc(c.name)}</div>
+          <div class="meta">${c.custom ? 'file' : 'built-in'} &middot; ${seconds(c.ms)}</div>
+        </div>
+        <button data-cue="${esc(c.name)}">Play</button>
+      </div>`).join('');
+    soundsEl.querySelectorAll('button').forEach(b => { b.onclick = () => playCue(b.dataset.cue); });
+  } catch (e) {
+    soundsEl.innerHTML = '<div class="error">Cannot load the sounds: ' + esc(e) + '</div>';
+  }
+}
+
+// The device replies when the cue has finished, so one cue plays at a time.
+async function playCue(name) {
+  const buttons = soundsEl.querySelectorAll('button');
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    const r = await post('/api/sounds/play?cue=' + encodeURIComponent(name));
+    soundsLogEl.innerHTML = r.ok ? '' : '<span class="error">' + esc(r.error) + '</span>';
+  } catch (e) {
+    soundsLogEl.innerHTML = '<span class="error">' + esc(name) + ': play failed</span>';
+  }
+  buttons.forEach(b => { b.disabled = false; });
+}
+
+document.getElementById('sounds-upload').onclick = async () => {
+  const picker = document.getElementById('sounds-picker');
+  const file = picker.files[0];
+  if (!file) { soundsLogEl.textContent = 'Choose a sounds file first.'; return; }
+  const form = new FormData();
+  form.append('file', file, file.name);
+  try {
+    const r = await (await fetch('/api/sounds/upload', { method: 'POST', body: form })).json();
+    soundsLogEl.innerHTML = r.ok ? '<span class="ok">' + esc(file.name) + ': OK</span>'
+                                 : '<span class="error">' + esc(file.name) + ': ' + esc(r.error) + '</span>';
+  } catch (e) {
+    soundsLogEl.innerHTML = '<span class="error">' + esc(file.name) + ': upload failed</span>';
+  }
+  picker.value = '';
+  loadSounds();
+};
+
+document.getElementById('sounds-remove').onclick = async () => {
+  if (!confirm('Remove the sounds file and go back to the built-in beeps?')) return;
+  const r = await post('/api/sounds/delete');
+  soundsLogEl.innerHTML = r.ok ? 'Removed the sounds file' : '<span class="error">' + esc(r.error) + '</span>';
+  loadSounds();
+};
+
 loadFiles();
+loadSounds();
 </script>
 </body>
 </html>

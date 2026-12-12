@@ -1,0 +1,22 @@
+# RF Remote sounds: the built-in beeps written as RTTTL.
+# Copy this file, change the melodies, and upload it from the Wi-Fi page
+# (Sounds section). Format and cue names: see "Custom sounds" in README.md.
+#
+# One cue per line:  Name:d=<duration>,o=<octave>,b=<bpm>:<notes>
+# Notes: [duration]letter[#][.][octave], comma-separated; p is a rest.
+# Cues left out keep their built-in beeps. Add the line  fit=on  to move every
+# melody by whole octaves into the buzzer's loud band (1500-3500 Hz).
+
+PowerOn:d=16,o=6,b=136:f#,f#7
+Up:d=16,o=7,b=214:a
+Down:d=16,o=6,b=214:b
+FirstGate:d=16,o=7,b=214:e,e
+Sent:d=16,o=7,b=167:b6,e,a.
+Error:d=4,o=6,b=261:d,g5.
+PowerOff:d=16,o=6,b=136:f#7,f#.
+WifiOn:d=16,o=7,b=188:d#,a,d#,a
+WifiOff:d=16,o=7,b=188:a,4d#
+LearnOn:d=16,o=7,b=136:f#,f#6,f#
+Heard:d=8,o=7,b=200:e
+Captured:d=16,o=7,b=167:a,a,a
+Saved:d=16,o=6,b=167:b,8a7.

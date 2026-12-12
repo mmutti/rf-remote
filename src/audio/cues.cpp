@@ -36,3 +36,40 @@ Cue navigationCue(bool moved_up, int new_index) {
   if (new_index == 0) return Cue::FirstGate;
   return moved_up ? Cue::Up : Cue::Down;
 }
+
+namespace {
+
+const char* const kCueNames[kCueCount] = {
+    "PowerOn", "Up",      "Down",    "FirstGate", "Sent",     "Error", "PowerOff",
+    "WifiOn",  "WifiOff", "LearnOn", "Heard",     "Captured", "Saved",
+};
+
+bool equalsIgnoreCase(const std::string& a, const char* b) {
+  size_t i = 0;
+  for (; i < a.size() && b[i] != '\0'; ++i) {
+    char x = a[i] >= 'A' && a[i] <= 'Z' ? a[i] - 'A' + 'a' : a[i];
+    char y = b[i] >= 'A' && b[i] <= 'Z' ? b[i] - 'A' + 'a' : b[i];
+    if (x != y) return false;
+  }
+  return i == a.size() && b[i] == '\0';
+}
+
+}  // namespace
+
+const char* cueName(Cue cue) { return kCueNames[static_cast<int>(cue)]; }
+
+bool cueFromName(const std::string& name, Cue& cue) {
+  for (int i = 0; i < kCueCount; ++i) {
+    if (equalsIgnoreCase(name, kCueNames[i])) {
+      cue = static_cast<Cue>(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+uint32_t notesDurationMs(const std::vector<Note>& notes) {
+  uint32_t total = 0;
+  for (const Note& note : notes) total += note.ms + note.gap_ms;
+  return total;
+}

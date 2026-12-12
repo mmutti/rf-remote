@@ -9,6 +9,7 @@
 bool codesBegin();                                  // mount LittleFS (format on failure), create CODES_DIR
 std::vector<String> codesList();                    // file names incl. ".sub", case-insensitive sort
 bool codesRead(const String& name, std::string& out);
+bool fsReadText(const String& path, std::string& out);  // any LittleFS file, whole
 bool codesWrite(const String& name, const std::string& text);  // creates or replaces
 bool codesRemove(const String& name);
 bool codesRename(const String& from, const String& to);

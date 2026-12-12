@@ -49,8 +49,10 @@ std::vector<String> codesList() {
   return names;
 }
 
-bool codesRead(const String& name, std::string& out) {
-  File file = LittleFS.open(codesPath(name), FILE_READ);
+bool codesRead(const String& name, std::string& out) { return fsReadText(codesPath(name), out); }
+
+bool fsReadText(const String& path, std::string& out) {
+  File file = LittleFS.open(path, FILE_READ);
   if (!file || file.isDirectory()) return false;
   size_t size = file.size();
   out.assign(size, '\0');
