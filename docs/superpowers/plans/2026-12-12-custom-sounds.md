@@ -228,5 +228,5 @@
 - [ ] **Step 3: Claude writes the commit commands for Matteo:**
   ```bash
   git add rf-remote.ino src tests sounds README.md docs/superpowers
-  git commit -m "feat: custom RTTTL sounds file with interruptible playback" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  git commit -m "feat: custom RTTTL sounds file with interruptible playback"
   ```
