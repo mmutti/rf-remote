@@ -1,9 +1,9 @@
 # RF Remote
 
-A pocket gate opener built on the **M5StickC Plus2**. It replaces the bunch of
-433.92 MHz remotes for your gates and garage doors: it sends their codes through
-the **M5 RF433T** transmitter unit and learns them from the original remotes
-with the **M5 RF433R** receiver unit.
+A pocket gate opener built on the **M5StickC Plus2** (the original Plus works
+too). It replaces the bunch of 433.92 MHz remotes for your gates and garage
+doors: it sends their codes through the **M5 RF433T** transmitter unit and
+learns them from the original remotes with the **M5 RF433R** receiver unit.
 
 ![The remote (StickC Plus2 with the RF433T underneath) and the RF433R receiver](docs/images/overview.jpg)
 
@@ -58,6 +58,12 @@ Assembled with the RF433T it is 48 × 24 × about 26 mm and weighs about 26 g.
 The M5Stack store lists the M5StickC PLUS2 as end of life; its successor, the
 M5StickS3, is not supported by this firmware.
 
+The original **M5StickC PLUS** works too: build with `BOARD=plus` (see
+[Build and flash](#build-and-flash)); the units and the wiring are the same. Its
+power button goes through the AXP192 power chip, so it acts on release like
+the others, but a press held 1 s or more does nothing, holding it does not keep
+the remote awake, and a 4 s hold cuts power.
+
 <p align="center">
   <img src="docs/images/front.jpg" alt="Front: the gate list with the last used gate selected" width="32%">
   <img src="docs/images/back.jpg" alt="Back: the RF433T unit" width="32%">
@@ -74,9 +80,9 @@ If nothing is transmitted, check the wiring and try `PIN_RF_TX = 33` in
 
 | Component | Version | License | Used for |
 |---|---|---|---|
-| [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) | 3.3.3 | LGPL-2.1 | Wi-Fi access point, web server, captive DNS, LittleFS, NVS preferences, GPIO interrupt |
-| [M5Unified](https://github.com/m5stack/M5Unified) | 0.2.11 | MIT | Buttons, power-off, battery |
-| [M5GFX](https://github.com/m5stack/M5GFX) | 0.2.17 | MIT | Display and QR code |
+| [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) | 3.3.12 | LGPL-2.1 | Wi-Fi access point, web server, captive DNS, LittleFS, NVS preferences, GPIO interrupt |
+| [M5Unified](https://github.com/m5stack/M5Unified) | 0.3.1 | MIT | Buttons, power-off, battery, AXP192 power key (Plus) |
+| [M5GFX](https://github.com/m5stack/M5GFX) | 0.3.1 | MIT | Display and QR code |
 
 No other libraries: the `.sub` parser and writer, protocol encoders and
 decoder, learning logic and web page are part of this repository.
@@ -84,14 +90,21 @@ decoder, learning logic and web page are part of this repository.
 ## Build and flash
 
 Requirements: `arduino-cli` with core `esp32:esp32` 3.3.x, libraries M5Unified and
-M5GFX.
+M5GFX 0.3.1 or later (with 0.2.x the Plus loses I2C transactions with its power
+chip: wrong battery level, power-offs that leave it stuck until a 4 s hold).
 
 ```bash
-make test      # host unit tests (parser, encoders, decoder, learning, buttons, menu) with g++
-make compile   # firmware build for esp32:esp32:m5stack_stickc_plus2
-make upload    # build and flash (PORT=/dev/ttyACM0 by default)
-make monitor   # serial log at 115200 baud
+make test        # host unit tests (parser, encoders, decoder, learning, buttons, menu) with g++
+make test-data   # checks of the code backup/restore script, no remote needed
+make compile     # firmware build
+make upload      # build and flash
+make monitor     # serial log at 115200 baud
 ```
+
+`BOARD` picks the remote: `plus2` (default, M5StickC PLUS2 on `/dev/ttyACM0`)
+or `plus` (M5StickC PLUS on `/dev/ttyUSB0`, partitions with 2 MB for the
+firmware and 1.9 MB for codes). For example `make upload BOARD=plus`; `PORT=`
+overrides the port. Each board builds in its own folder, `build/fw-<board>`.
 
 ## Usage
 
@@ -231,6 +244,34 @@ as usual. Pressing one during the power-off sound keeps the remote on.
 The file lives only on the device. If you transcribe music you don't own the
 rights to, keep it there and out of public repositories.
 
+## Copying codes to another remote
+
+The code files and the sounds file live only on the remote. Two commands copy
+them through a folder on the PC, `~/rf-remote-data`, for a second remote or as
+a backup:
+
+```bash
+make backup-data                  # remote -> ~/rf-remote-data/files
+make restore-data BOARD=plus      # ~/rf-remote-data/files -> remote
+```
+
+- The remote must be on: power it on and hold **B** for Wi-Fi setup, so it
+  stays on. Both boards can be plugged in at once (different ports); `BOARD=`
+  says which one.
+- `backup-data` keeps the raw image (`backup-<board>-<date>.bin`, never
+  overwritten); `files/` then holds exactly what was on the remote.
+- `restore-data` replaces **every** code and the sounds file on the target with
+  the contents of `files/`. It refuses an empty `files/codes` and a remote whose
+  flash size does not match `BOARD`. Before writing it keeps what the target
+  held as `before-restore-<board>-<date>.bin`, so codes learned there and not
+  copied back first can still be recovered.
+- Not copied: the last gate used and the Wi-Fi password; each remote keeps its
+  own.
+- You can edit `files/` before a restore: add or remove `.sub` files, change
+  `sounds.txt`.
+
+The folder holds your gate codes: keep it out of any repository.
+
 ## Supported codes
 
 Flipper SubGhz `.sub` files (Key and RAW), the format Flipper Zero and Bruce save.
@@ -272,13 +313,16 @@ src/receiver.*          RF433R detection and edge capture (interrupt, ring buffe
 src/learn_mode.*        learn mode: receiver -> session -> sounds, screen, storage
 src/sound.*             buzzer cues (LEDC square wave), sounds file loading, press-to-stop
 src/ui.*                screens
+src/board.h             per-board facts (Plus2 or Plus), picked by BOARD
 src/power.*             power-off and battery
+src/power_key.*         power key: GPIO35 (Plus2) or AXP192 (Plus)
 src/signal/             .sub parser, writer and protocol encoders (pure C++, host-tested)
 src/learn/              frame decoder, press listener, RAW cleaner, two-press session (pure C++, host-tested)
 src/audio/              cue table, RTTTL sounds file, octave fit, tone duty (pure C++, host-tested)
-src/input/              press tracker, new-press detector, menu model (pure C++, host-tested)
+src/input/              press tracker, new-press detector, menu model, click pulse (pure C++, host-tested)
 sounds/                 example sounds files
-tests/                  host tests and .sub fixtures (made-up codes)
+tests/                  host tests, .sub fixtures (made-up codes), data script checks
+tools/                  data-partition.sh: code backup/restore (make backup-data / restore-data)
 docs/images/            photos for this README
 docs/superpowers/       design specs and implementation plans
 ```

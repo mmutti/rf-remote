@@ -1,4 +1,4 @@
-// Plays buzzer cues on the Plus2 buzzer (G2) as LEDC square waves.
+// Plays buzzer cues on the on-board buzzer (G2) as LEDC square waves.
 // (M5Unified's speaker drives the buzzer with 1-bit delta-sigma audio, which
 // crackles; a plain square wave, as Bruce uses, sounds clean.)
 // Cues come from the custom sounds file when it has them, else built-in beeps.

@@ -17,11 +17,20 @@ constexpr uint32_t LEARN_IDLE_MS = 120000;  // learn mode: power off after 2 min
 constexpr uint32_t LONG_PRESS_MS = 2000;    // side button B hold toggling Wi-Fi setup
 constexpr uint32_t HOLD_HINT_MS = 500;      // show the hold progress bar after this
 constexpr uint32_t LOW_BATTERY_MV = 3450;
-constexpr int PIN_BUZZER = 2;               // Plus2 on-board buzzer
+constexpr int PIN_BUZZER = 2;               // on-board buzzer, both boards
 constexpr uint8_t SOUND_VOLUME = 204;       // 80% of a full square wave
 constexpr int PIN_BTN_A = 37;               // front button, active low
 constexpr int PIN_BTN_B = 39;               // side button, active low
-constexpr int PIN_BTN_PWR = 35;             // power button, active low
+// Power button, active low. Plus2 only: on the Plus the power key is on the AXP192.
+constexpr int PIN_BTN_PWR = 35;
+
+// Power key on the Plus (AXP192, see src/power_key.h).
+constexpr uint32_t POWER_KEY_POLL_MS = 5;            // AXP192 read interval
+constexpr uint32_t POWER_KEY_PULSE_MS = 100;         // synthetic press per click
+constexpr uint32_t POWER_KEY_GAP_MS = 50;            // release between two synthetic presses
+// Clicks read this soon after start would be the power-on press. 0: measured on
+// the Plus (2026-12-19), the power-on press leaves no event in the AXP192.
+constexpr uint32_t POWER_KEY_BOOT_IGNORE_MS = 0;
 
 // Custom sounds file (RTTTL) and its limits.
 constexpr const char* SOUNDS_PATH = "/sounds.txt";

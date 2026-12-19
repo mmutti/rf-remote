@@ -1,10 +1,11 @@
-// RF Remote: gate opener firmware for M5StickC Plus2 + M5 RF433T (SYN115).
+// RF Remote: gate opener firmware for M5StickC Plus2 or Plus + M5 RF433T (SYN115).
 // With the M5 RF433R attached instead, it boots into learn mode.
 
 #include <M5Unified.h>
 
 #include <algorithm>
 
+#include "src/board.h"
 #include "src/codes.h"
 #include "src/config.h"
 #include "src/input/idle.h"
@@ -15,6 +16,7 @@
 #include "src/learn_mode.h"
 #include "src/portal.h"
 #include "src/power.h"
+#include "src/power_key.h"
 #include "src/radio.h"
 #include "src/receiver.h"
 #include "src/sender.h"
@@ -155,7 +157,9 @@ void setup() {
   cfg.internal_imu = false;
   cfg.internal_mic = false;
   cfg.internal_spk = false;  // the buzzer is driven directly by src/sound.cpp
+  cfg.pmic_button = !BOARD_POWER_KEY_ON_PMIC;  // Plus: src/power_key.cpp is the only reader
   M5.begin(cfg);
+  powerKeyBegin(millis());
   radioBegin();  // again: M5.begin() may reconfigure the Grove pins
   M5.update();
   const int edges = receiverCountEdges(RECEIVER_PROBE_MS);
@@ -185,10 +189,10 @@ void setup() {
   if (learnMode) {
     homeMode = mode = Mode::Learn;
     learnEnter();
-    Serial.printf("RF Remote started in learn mode (%d edges)\n", edges);
+    Serial.printf("RF Remote started on %s in learn mode (%d edges)\n", BOARD_NAME, edges);
     soundPlay(Cue::LearnOn);
   } else {
-    Serial.printf("RF Remote started, %u codes\n", static_cast<unsigned>(fileNames.size()));
+    Serial.printf("RF Remote started on %s, %u codes\n", BOARD_NAME, static_cast<unsigned>(fileNames.size()));
     soundPlay(Cue::PowerOn);
   }
   lastActivityMs = millis();
@@ -197,6 +201,7 @@ void setup() {
 void loop() {
   catchUpReleases();
   M5.update();
+  powerKeyUpdate(millis());
   uint32_t now = millis();
 
   PressEvent up = upButton.update(M5.BtnPWR.isPressed(), now);

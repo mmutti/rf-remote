@@ -9,6 +9,7 @@
 #include "codes.h"
 #include "config.h"
 #include "input/new_press.h"
+#include "power_key.h"
 
 namespace {
 
@@ -24,13 +25,13 @@ void silence() {
   digitalWrite(PIN_BUZZER, LOW);
 }
 
-// Read straight from the pins: M5.update() would consume the press edge that
-// the main loop needs once the cue has stopped.
+// Read straight from the pins (and the power key module): M5.update() would
+// consume the press edge that the main loop needs once the cue has stopped.
 uint8_t readButtons() {
   uint8_t pressed = 0;
   if (digitalRead(PIN_BTN_A) == LOW) pressed |= kBtnA;
   if (digitalRead(PIN_BTN_B) == LOW) pressed |= kBtnB;
-  if (digitalRead(PIN_BTN_PWR) == LOW) pressed |= kBtnPwr;
+  if (powerKeyDown(millis())) pressed |= kBtnPwr;
   return pressed;
 }
 
@@ -66,7 +67,6 @@ bool playNotes(const std::vector<Note>& notes, NewPressDetector& presses) {
 void soundBegin() {
   pinMode(PIN_BTN_A, INPUT);
   pinMode(PIN_BTN_B, INPUT);
-  pinMode(PIN_BTN_PWR, INPUT);
   silence();
 }
 
